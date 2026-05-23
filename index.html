@@ -1,0 +1,456 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Triple Pendulum</title>
+<style>
+  @import url('https://fonts.googleapis.com/css2?family=Share+Tech+Mono&family=Bebas+Neue&display=swap');
+  *, *::before, *::after { box-sizing: border-box; margin: 0; padding: 0; }
+  :root {
+    --bg: #0a0a0f; --panel: #11111a; --border: #2a2a40;
+    --a1: #00ffe0; --a2: #ff3c78; --a3: #ffe600; --a4: #bf7fff;
+    --text: #c8c8e0; --dim: #555577;
+  }
+  html, body {
+    height: 100%; overflow: hidden;
+    background: var(--bg); color: var(--text);
+    font-family: 'Share Tech Mono', monospace;
+  }
+  body { display: flex; flex-direction: column; }
+
+  /* ── Header ── */
+  header {
+    flex-shrink: 0;
+    display: flex; align-items: center; gap: 12px;
+    padding: 6px 18px;
+    border-bottom: 1px solid var(--border);
+  }
+  header h1 {
+    font-family: 'Bebas Neue', sans-serif; font-size: 1.5rem;
+    letter-spacing: .12em; color: var(--a4); text-shadow: 0 0 14px var(--a4);
+  }
+  header .sub { font-size: .6rem; color: var(--dim); letter-spacing: .18em; text-transform: uppercase; }
+  .badge {
+    margin-left: auto; font-size: .6rem; color: var(--a2);
+    border: 1px solid var(--a2); padding: 2px 8px; letter-spacing: .12em;
+    animation: pulse 2.2s ease-in-out infinite;
+  }
+  @keyframes pulse { 0%,100%{opacity:1} 50%{opacity:.3} }
+
+  /* ── Main area ── */
+  .main {
+    flex: 1; display: flex; gap: 0;
+    padding: 10px 14px; overflow: hidden;
+    align-items: flex-start;
+  }
+
+  canvas {
+    flex-shrink: 0;
+    border: 1px solid var(--border); background: #07070f;
+    cursor: crosshair; border-radius: 2px;
+    box-shadow: 0 0 30px rgba(191,127,255,.06);
+  }
+
+  /* ── Controls: two-column grid ── */
+  .controls {
+    flex: 1; padding-left: 14px;
+    display: grid;
+    grid-template-columns: 1fr 1fr;
+    grid-template-rows: auto auto auto auto;
+    gap: 8px;
+    align-content: start;
+  }
+
+  .panel {
+    border: 1px solid var(--border); background: var(--panel);
+    padding: 8px 10px;
+  }
+  .panel-title {
+    font-size: .58rem; color: var(--a4); letter-spacing: .18em; text-transform: uppercase;
+    margin-bottom: 7px; border-bottom: 1px solid var(--border); padding-bottom: 4px;
+  }
+
+  /* panels that span both columns */
+  .span2 { grid-column: 1 / -1; }
+
+  .slider-group { margin-bottom: 6px; }
+  .slider-group:last-child { margin-bottom: 0; }
+  .slider-group label {
+    display: flex; justify-content: space-between;
+    font-size: .6rem; color: var(--dim); margin-bottom: 3px;
+  }
+  .slider-group label span { color: var(--a3); }
+  input[type=range] {
+    -webkit-appearance: none; width: 100%; height: 2px;
+    background: var(--border); outline: none; cursor: pointer;
+  }
+  input[type=range]::-webkit-slider-thumb {
+    -webkit-appearance: none; width: 10px; height: 10px;
+    background: var(--a4); border-radius: 50%; box-shadow: 0 0 5px var(--a4);
+  }
+
+  .btn-row { display: flex; gap: 6px; flex-wrap: wrap; margin-bottom: 4px; }
+  button {
+    font-family: 'Share Tech Mono', monospace; font-size: .6rem; letter-spacing: .08em;
+    padding: 4px 9px; cursor: pointer; border: 1px solid var(--border);
+    background: transparent; color: var(--text); transition: all .15s;
+  }
+  button:hover { border-color: var(--a4); color: var(--a4); box-shadow: 0 0 7px rgba(191,127,255,.2); }
+  button.danger:hover { border-color: var(--a2); color: var(--a2); }
+  button.active { background: var(--a4); color: #07070f; border-color: var(--a4); }
+
+  .readout {
+    display: grid; grid-template-columns: 1fr 1fr 1fr;
+    font-size: .58rem; color: var(--dim); gap: 2px 8px; line-height: 1.7;
+  }
+  .readout .v1 { color: var(--a1); }
+  .readout .v2 { color: var(--a2); }
+  .readout .v3 { color: var(--a4); }
+  .readout .ve { color: var(--a3); }
+
+  .hint { font-size: .55rem; color: var(--dim); margin-top: 4px; }
+
+  .scanline {
+    position: fixed; inset: 0; pointer-events: none; z-index: 999;
+    background: repeating-linear-gradient(0deg,transparent,transparent 2px,rgba(0,0,0,.04) 2px,rgba(0,0,0,.04) 4px);
+  }
+</style>
+</head>
+<body>
+<div class="scanline"></div>
+
+<header>
+  <h1>TRIPLE PENDULUM</h1>
+  <span class="sub">chaotic dynamics simulator</span>
+  <span class="badge">MAX CHAOS</span>
+</header>
+
+<div class="main">
+  <canvas id="c"></canvas>
+
+  <div class="controls">
+
+    <!-- Arm Lengths -->
+    <div class="panel">
+      <div class="panel-title">Arm Lengths</div>
+      <div class="slider-group"><label>L1 <span id="l1v">70</span>px</label><input type="range" id="l1" min="20" max="130" value="70"></div>
+      <div class="slider-group"><label>L2 <span id="l2v">70</span>px</label><input type="range" id="l2" min="20" max="130" value="70"></div>
+      <div class="slider-group"><label>L3 <span id="l3v">70</span>px</label><input type="range" id="l3" min="20" max="130" value="70"></div>
+    </div>
+
+    <!-- Masses -->
+    <div class="panel">
+      <div class="panel-title">Masses</div>
+      <div class="slider-group"><label>M1 <span id="m1v">10</span></label><input type="range" id="m1" min="1" max="30" value="10"></div>
+      <div class="slider-group"><label>M2 <span id="m2v">10</span></label><input type="range" id="m2" min="1" max="30" value="10"></div>
+      <div class="slider-group"><label>M3 <span id="m3v">10</span></label><input type="range" id="m3" min="1" max="30" value="10"></div>
+    </div>
+
+    <!-- Environment -->
+    <div class="panel">
+      <div class="panel-title">Environment</div>
+      <div class="slider-group"><label>Gravity <span id="gv">9.8</span></label><input type="range" id="grav" min="1" max="30" step="0.1" value="9.8"></div>
+      <div class="slider-group"><label>Damping <span id="dampv">0.008</span></label><input type="range" id="damp" min="0" max="0.05" step="0.001" value="0.008"></div>
+      <div class="slider-group"><label>Trail <span id="trailv">500</span></label><input type="range" id="trail" min="0" max="2000" step="50" value="500"></div>
+      <div class="panel-title" style="margin-top:8px">Trail Nodes</div>
+      <div class="btn-row">
+        <button id="trailB1" class="trail-tog" onclick="toggleTrail(1)">B1</button>
+        <button id="trailB2" class="trail-tog" onclick="toggleTrail(2)">B2</button>
+        <button id="trailB3" class="trail-tog active" onclick="toggleTrail(3)">B3</button>
+      </div>
+    </div>
+
+    <!-- Control + Presets -->
+    <div class="panel">
+      <div class="panel-title">Control</div>
+      <div class="btn-row">
+        <button id="pauseBtn">PAUSE</button>
+        <button id="resetBtn" class="danger">RESET</button>
+        <button id="clearBtn">CLEAR</button>
+      </div>
+      <div class="panel-title" style="margin-top:8px">Presets</div>
+      <div class="btn-row">
+        <button onclick="setPreset('chaos')">CHAOS</button>
+        <button onclick="setPreset('gentle')">GENTLE</button>
+        <button onclick="setPreset('uneven')">UNEVEN</button>
+        <button onclick="setPreset('long')">LONG</button>
+      </div>
+      <div class="hint">Drag any bob to reposition.</div>
+    </div>
+
+    <!-- State readout — full width -->
+    <div class="panel span2">
+      <div class="panel-title">Live State</div>
+      <div class="readout">
+        <div>θ1: <span class="v1" id="r-t1">0.000</span></div>
+        <div>θ2: <span class="v2" id="r-t2">0.000</span></div>
+        <div>θ3: <span class="v3" id="r-t3">0.000</span></div>
+        <div>ω1: <span class="v1" id="r-w1">0.000</span></div>
+        <div>ω2: <span class="v2" id="r-w2">0.000</span></div>
+        <div>ω3: <span class="v3" id="r-w3">0.000</span></div>
+        <div>KE: <span class="ve" id="r-ke">0.00</span></div>
+        <div>PE: <span class="ve" id="r-pe">0.00</span></div>
+        <div>E:&nbsp; <span class="ve" id="r-e">0.00</span></div>
+      </div>
+    </div>
+
+  </div><!-- .controls -->
+</div><!-- .main -->
+
+<script>
+const canvas = document.getElementById('c');
+const ctx = canvas.getContext('2d');
+
+// Size canvas to fill available height
+function sizeCanvas() {
+  const headerH = document.querySelector('header').offsetHeight;
+  const avail = window.innerHeight - headerH - 20;
+  const side = Math.min(avail, 500);
+  canvas.width = side; canvas.height = side;
+}
+sizeCanvas();
+window.addEventListener('resize', () => { sizeCanvas(); trails=[[],[],[]]; });
+
+const OX = () => canvas.width  / 2;
+const OY = () => canvas.height / 2;
+const PX_PER_M = 200;
+
+let params = { L1:70, L2:70, L3:70, M1:10, M2:10, M3:10, G:9.8, damp:0.008, trailLen:500 };
+let state  = { t1:Math.PI*.9, t2:Math.PI*.6, t3:Math.PI*.4, w1:0, w2:0, w3:0 };
+let trails = [[],[],[]], trailOn = [false,false,true], paused = false, lastTime = null, dragging = null, hueOff = 0;
+
+const pL1 = () => params.L1 / PX_PER_M;
+const pL2 = () => params.L2 / PX_PER_M;
+const pL3 = () => params.L3 / PX_PER_M;
+
+function deriv(t1,t2,t3,w1,w2,w3) {
+  const L1=pL1(),L2=pL2(),L3=pL3();
+  const {M1,M2,M3,G,damp}=params;
+  const m12=M1+M2+M3, m23=M2+M3;
+  const c12=Math.cos(t1-t2),c13=Math.cos(t1-t3),c23=Math.cos(t2-t3);
+  const s12=Math.sin(t1-t2),s13=Math.sin(t1-t3),s23=Math.sin(t2-t3);
+  const M11=m12*L1*L1, M12=m23*L1*L2*c12, M13=M3*L1*L3*c13;
+  const M22=m23*L2*L2, M23=M3*L2*L3*c23, M33=M3*L3*L3;
+  const F1=-m12*G*L1*Math.sin(t1)-m23*L1*L2*s12*w2*w2-M3*L1*L3*s13*w3*w3-damp*w1*L1*L1*m12;
+  const F2=-m23*G*L2*Math.sin(t2)+m23*L1*L2*s12*w1*w1-M3*L2*L3*s23*w3*w3-damp*w2*L2*L2*m23;
+  const F3=-M3*G*L3*Math.sin(t3)+M3*L1*L3*s13*w1*w1+M3*L2*L3*s23*w2*w2-damp*w3*L3*L3*M3;
+  const det=M11*(M22*M33-M23*M23)-M12*(M12*M33-M23*M13)+M13*(M12*M23-M22*M13);
+  const a1=(F1*(M22*M33-M23*M23)-M12*(F2*M33-M23*F3)+M13*(F2*M23-M22*F3))/det;
+  const a2=(M11*(F2*M33-M23*F3)-F1*(M12*M33-M23*M13)+M13*(M12*F3-F2*M13))/det;
+  const a3=(M11*(M22*F3-F2*M23)-M12*(M12*F3-F2*M13)+F1*(M12*M23-M22*M13))/det;
+  return [w1,w2,w3,a1,a2,a3];
+}
+
+function rk4(dt) {
+  const {t1,t2,t3,w1,w2,w3}=state;
+  const k1=deriv(t1,t2,t3,w1,w2,w3);
+  const k2=deriv(t1+dt/2*k1[0],t2+dt/2*k1[1],t3+dt/2*k1[2],w1+dt/2*k1[3],w2+dt/2*k1[4],w3+dt/2*k1[5]);
+  const k3=deriv(t1+dt/2*k2[0],t2+dt/2*k2[1],t3+dt/2*k2[2],w1+dt/2*k2[3],w2+dt/2*k2[4],w3+dt/2*k2[5]);
+  const k4=deriv(t1+dt*k3[0],t2+dt*k3[1],t3+dt*k3[2],w1+dt*k3[3],w2+dt*k3[4],w3+dt*k3[5]);
+  state.t1+=dt*(k1[0]+2*k2[0]+2*k3[0]+k4[0])/6;
+  state.t2+=dt*(k1[1]+2*k2[1]+2*k3[1]+k4[1])/6;
+  state.t3+=dt*(k1[2]+2*k2[2]+2*k3[2]+k4[2])/6;
+  state.w1+=dt*(k1[3]+2*k2[3]+2*k3[3]+k4[3])/6;
+  state.w2+=dt*(k1[4]+2*k2[4]+2*k3[4]+k4[4])/6;
+  state.w3+=dt*(k1[5]+2*k2[5]+2*k3[5]+k4[5])/6;
+}
+
+function bobs() {
+  const {t1,t2,t3}=state, {L1,L2,L3}=params;
+  const ox=OX(),oy=OY();
+  const x1=ox+L1*Math.sin(t1), y1=oy+L1*Math.cos(t1);
+  const x2=x1+L2*Math.sin(t2), y2=y1+L2*Math.cos(t2);
+  const x3=x2+L3*Math.sin(t3), y3=y2+L3*Math.cos(t3);
+  return {x1,y1,x2,y2,x3,y3};
+}
+
+function energy() {
+  const L1=pL1(),L2=pL2(),L3=pL3();
+  const {M1,M2,M3,G}=params, {t1,t2,t3,w1,w2,w3}=state;
+  const h1=-L1*Math.cos(t1), h2=h1-L2*Math.cos(t2), h3=h2-L3*Math.cos(t3);
+  const v1x=L1*w1*Math.cos(t1),v1y=L1*w1*Math.sin(t1);
+  const v2x=v1x+L2*w2*Math.cos(t2),v2y=v1y+L2*w2*Math.sin(t2);
+  const v3x=v2x+L3*w3*Math.cos(t3),v3y=v2y+L3*w3*Math.sin(t3);
+  const ke=.5*M1*(v1x**2+v1y**2)+.5*M2*(v2x**2+v2y**2)+.5*M3*(v3x**2+v3y**2);
+  const pe=G*(M1*h1+M2*h2+M3*h3);
+  return {ke,pe,e:ke+pe};
+}
+
+function draw() {
+  const W=canvas.width, H=canvas.height;
+  const ox=OX(), oy=OY();
+  ctx.clearRect(0,0,W,H);
+
+  // Grid
+  ctx.strokeStyle='rgba(42,42,64,.4)'; ctx.lineWidth=1;
+  for(let x=0;x<W;x+=40){ctx.beginPath();ctx.moveTo(x,0);ctx.lineTo(x,H);ctx.stroke();}
+  for(let y=0;y<H;y+=40){ctx.beginPath();ctx.moveTo(0,y);ctx.lineTo(W,y);ctx.stroke();}
+
+  const {x1,y1,x2,y2,x3,y3}=bobs();
+
+  // Trails for each node
+  const trailCols = ['#00ffe0','#ff3c78','#bf7fff'];
+  trails.forEach((trail, bi) => {
+    if(trail.length < 2) return;
+    const len = trail.length;
+    for(let i=1;i<len;i++){
+      const t=i/len;
+      ctx.strokeStyle=`hsla(${(hueOff + t*180 + bi*120)%360},100%,65%,${t*.8})`;
+      ctx.lineWidth=t*2.2;
+      ctx.beginPath();ctx.moveTo(trail[i-1][0],trail[i-1][1]);ctx.lineTo(trail[i][0],trail[i][1]);ctx.stroke();
+    }
+  });
+
+  ctx.lineCap='round';
+  ctx.strokeStyle='#00ffe0'; ctx.lineWidth=2.5; ctx.shadowColor='#00ffe0'; ctx.shadowBlur=8;
+  ctx.beginPath(); ctx.moveTo(ox,oy); ctx.lineTo(x1,y1); ctx.stroke();
+  ctx.strokeStyle='#ff3c78'; ctx.shadowColor='#ff3c78';
+  ctx.beginPath(); ctx.moveTo(x1,y1); ctx.lineTo(x2,y2); ctx.stroke();
+  ctx.strokeStyle='#bf7fff'; ctx.shadowColor='#bf7fff';
+  ctx.beginPath(); ctx.moveTo(x2,y2); ctx.lineTo(x3,y3); ctx.stroke();
+  ctx.shadowBlur=0;
+
+  // Pivot
+  ctx.strokeStyle='#2a2a40'; ctx.lineWidth=1;
+  ctx.beginPath();ctx.moveTo(ox-14,oy);ctx.lineTo(ox+14,oy);ctx.stroke();
+  ctx.beginPath();ctx.moveTo(ox,oy-14);ctx.lineTo(ox,oy+14);ctx.stroke();
+  ctx.fillStyle='#fff'; ctx.beginPath(); ctx.arc(ox,oy,5,0,Math.PI*2); ctx.fill();
+
+  const r1=4+params.M1*.35, r2=4+params.M2*.35, r3=4+params.M3*.35;
+  [[x1,y1,r1,'#00ffe0','B1'],[x2,y2,r2,'#ff3c78','B2'],[x3,y3,r3,'#bf7fff','B3']].forEach(([x,y,r,col,lbl])=>{
+    ctx.shadowColor=col; ctx.shadowBlur=16; ctx.fillStyle=col;
+    ctx.beginPath(); ctx.arc(x,y,r,0,Math.PI*2); ctx.fill();
+    ctx.strokeStyle='#fff'; ctx.lineWidth=1.5; ctx.stroke(); ctx.shadowBlur=0;
+    ctx.font='11px "Share Tech Mono"'; ctx.fillStyle=col;
+    ctx.fillText(lbl,x+r+3,y+4);
+  });
+
+  const {ke,pe,e}=energy();
+  document.getElementById('r-t1').textContent=state.t1.toFixed(3);
+  document.getElementById('r-t2').textContent=state.t2.toFixed(3);
+  document.getElementById('r-t3').textContent=state.t3.toFixed(3);
+  document.getElementById('r-w1').textContent=state.w1.toFixed(3);
+  document.getElementById('r-w2').textContent=state.w2.toFixed(3);
+  document.getElementById('r-w3').textContent=state.w3.toFixed(3);
+  document.getElementById('r-ke').textContent=ke.toFixed(2);
+  document.getElementById('r-pe').textContent=pe.toFixed(2);
+  document.getElementById('r-e').textContent=e.toFixed(2);
+}
+
+function loop(ts) {
+  if(!paused){
+    if(lastTime!==null){
+      const dt=Math.min((ts-lastTime)/1000,.033);
+      for(let i=0;i<10;i++) rk4(dt/10);
+      hueOff+=0.4;
+      const {x1,y1,x2,y2,x3,y3}=bobs();
+      [[x1,y1],[x2,y2],[x3,y3]].forEach(([x,y],i)=>{
+        if(trailOn[i]){ trails[i].push([x,y]); if(trails[i].length>params.trailLen) trails[i].splice(0,trails[i].length-params.trailLen); }
+      });
+    }
+    lastTime=ts;
+  }
+  draw();
+  requestAnimationFrame(loop);
+}
+
+// Sliders
+const MAX_REACH=210;
+function clampArms(){
+  const tot=params.L1+params.L2+params.L3;
+  if(tot>MAX_REACH){
+    const s=MAX_REACH/tot;
+    params.L1=Math.round(params.L1*s); params.L2=Math.round(params.L2*s); params.L3=Math.round(params.L3*s);
+    ['l1','l2','l3'].forEach((id,i)=>{ document.getElementById(id).value=[params.L1,params.L2,params.L3][i]; document.getElementById(id+'v').textContent=[params.L1,params.L2,params.L3][i]; });
+  }
+}
+document.getElementById('l1').oninput=e=>{params.L1=+e.target.value;document.getElementById('l1v').textContent=params.L1;clampArms();trails=[[],[],[]];};
+document.getElementById('l2').oninput=e=>{params.L2=+e.target.value;document.getElementById('l2v').textContent=params.L2;clampArms();trails=[[],[],[]];};
+document.getElementById('l3').oninput=e=>{params.L3=+e.target.value;document.getElementById('l3v').textContent=params.L3;clampArms();trails=[[],[],[]];};
+document.getElementById('m1').oninput=e=>{params.M1=+e.target.value;document.getElementById('m1v').textContent=params.M1;};
+document.getElementById('m2').oninput=e=>{params.M2=+e.target.value;document.getElementById('m2v').textContent=params.M2;};
+document.getElementById('m3').oninput=e=>{params.M3=+e.target.value;document.getElementById('m3v').textContent=params.M3;};
+document.getElementById('grav').oninput=e=>{params.G=+e.target.value;document.getElementById('gv').textContent=params.G.toFixed(1);};
+document.getElementById('damp').oninput=e=>{params.damp=+e.target.value;document.getElementById('dampv').textContent=params.damp.toFixed(3);};
+document.getElementById('trail').oninput=e=>{params.trailLen=+e.target.value;document.getElementById('trailv').textContent=params.trailLen;};
+
+document.getElementById('pauseBtn').onclick=()=>{
+  paused=!paused;
+  document.getElementById('pauseBtn').textContent=paused?'RESUME':'PAUSE';
+  document.getElementById('pauseBtn').classList.toggle('active',paused);
+  if(!paused) lastTime=null;
+};
+document.getElementById('resetBtn').onclick=reset;
+document.getElementById('clearBtn').onclick=()=>{trails=[[],[],[]];  };
+
+function reset(){
+  state={t1:Math.PI*.9,t2:Math.PI*.6,t3:Math.PI*.4,w1:0,w2:0,w3:0};
+  trails=[[],[],[]]; paused=false; hueOff=0;
+  document.getElementById('pauseBtn').textContent='PAUSE';
+  document.getElementById('pauseBtn').classList.remove('active');
+  lastTime=null;
+}
+
+function setPreset(n){
+  const p={
+    chaos: {L1:70,L2:70,L3:70,   M1:10,M2:10,M3:10, G:9.8,damp:.008, t1:Math.PI*.9, t2:Math.PI*.6,t3:Math.PI*.4},
+    gentle:{L1:65,L2:65,L3:65,   M1:8, M2:8, M3:8,  G:5,  damp:.015, t1:Math.PI*.3, t2:Math.PI*.2,t3:Math.PI*.15},
+    uneven:{L1:100,L2:60,L3:40,  M1:20,M2:8, M3:4,  G:9.8,damp:.008, t1:Math.PI*.8, t2:Math.PI*.7,t3:Math.PI*.5},
+    long:  {L1:80,L2:75,L3:55,   M1:6, M2:6, M3:6,  G:9.8,damp:.008, t1:Math.PI*.75,t2:Math.PI*.5,t3:Math.PI*.6},
+  }[n];
+  Object.assign(params,{L1:p.L1,L2:p.L2,L3:p.L3,M1:p.M1,M2:p.M2,M3:p.M3,G:p.G,damp:p.damp});
+  state={t1:p.t1,t2:p.t2,t3:p.t3,w1:0,w2:0,w3:0}; trails=[[],[],[]];
+  document.getElementById('l1').value=p.L1; document.getElementById('l1v').textContent=p.L1;
+  document.getElementById('l2').value=p.L2; document.getElementById('l2v').textContent=p.L2;
+  document.getElementById('l3').value=p.L3; document.getElementById('l3v').textContent=p.L3;
+  document.getElementById('m1').value=p.M1; document.getElementById('m1v').textContent=p.M1;
+  document.getElementById('m2').value=p.M2; document.getElementById('m2v').textContent=p.M2;
+  document.getElementById('m3').value=p.M3; document.getElementById('m3v').textContent=p.M3;
+  document.getElementById('grav').value=p.G; document.getElementById('gv').textContent=p.G.toFixed(1);
+  document.getElementById('damp').value=p.damp; document.getElementById('dampv').textContent=p.damp.toFixed(3);
+}
+
+// Drag
+function canvasPos(e){
+  const r=canvas.getBoundingClientRect(),t=e.touches?e.touches[0]:e;
+  return{x:t.clientX-r.left,y:t.clientY-r.top};
+}
+canvas.addEventListener('mousedown',e=>{
+  const {x,y}=canvasPos(e),{x1,y1,x2,y2,x3,y3}=bobs();
+  if(Math.hypot(x-x3,y-y3)<4+params.M3*.35+10) dragging='b3';
+  else if(Math.hypot(x-x2,y-y2)<4+params.M2*.35+10) dragging='b2';
+  else if(Math.hypot(x-x1,y-y1)<4+params.M1*.35+10) dragging='b1';
+});
+canvas.addEventListener('touchstart',e=>{
+  e.preventDefault();
+  const {x,y}=canvasPos(e),{x1,y1,x2,y2,x3,y3}=bobs();
+  if(Math.hypot(x-x3,y-y3)<4+params.M3*.35+16) dragging='b3';
+  else if(Math.hypot(x-x2,y-y2)<4+params.M2*.35+16) dragging='b2';
+  else if(Math.hypot(x-x1,y-y1)<4+params.M1*.35+16) dragging='b1';
+},{passive:false});
+function doMove(e){
+  if(!dragging) return; e.preventDefault();
+  const {x,y}=canvasPos(e),ox=OX(),oy=OY();
+  if(dragging==='b1'){state.t1=Math.atan2(x-ox,y-oy);state.w1=0;}
+  else if(dragging==='b2'){const{x1,y1}=bobs();state.t2=Math.atan2(x-x1,y-y1);state.w2=0;}
+  else{const{x2,y2}=bobs();state.t3=Math.atan2(x-x2,y-y2);state.w3=0;}
+  trails=[[],[],[]];
+}
+canvas.addEventListener('mousemove',doMove);
+canvas.addEventListener('touchmove',doMove,{passive:false});
+window.addEventListener('mouseup',()=>{dragging=null;});
+window.addEventListener('touchend',()=>{dragging=null;});
+
+function toggleTrail(n){
+  const i=n-1;
+  trailOn[i]=!trailOn[i];
+  trails[i]=[];
+  const btn=document.getElementById('trailB'+n);
+  btn.classList.toggle('active', trailOn[i]);
+}
+
+requestAnimationFrame(loop);
+</script>
+</body>
+</html>
